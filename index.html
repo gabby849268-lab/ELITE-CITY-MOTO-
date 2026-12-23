@@ -1,1 +1,97 @@
-
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ELITE CITY MOTO</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial,sans-serif;color:#fff}
+#game{position:fixed;inset:0}canvas{display:block}
+.panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(3,12,22,.92),rgba(9,35,49,.78));z-index:5;padding:20px}
+.card{width:min(92vw,440px);padding:28px 22px;border:1px solid #46d9ff;border-radius:22px;background:rgba(5,17,29,.88);box-shadow:0 0 35px #00bfff33;text-align:center}
+h1{font-size:clamp(30px,8vw,48px);line-height:1;margin:0 0 8px;color:#55ddff;text-shadow:0 0 18px #00bfff}
+.sub{color:#c6dce8;margin:0 0 22px}
+button{border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:16px;color:#06121c;background:linear-gradient(100deg,#55ddff,#83ffca);width:100%;margin:7px 0}
+button.secondary{background:#20394a;color:#fff;border:1px solid #4c7b91}
+#hud{position:fixed;top:12px;left:12px;right:12px;z-index:3;display:none;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.pill{background:#071723cc;border:1px solid #5bdcff88;border-radius:12px;padding:9px 12px;font-weight:bold}
+#controls{position:fixed;bottom:18px;left:14px;right:14px;z-index:4;display:none;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{display:flex;gap:10px;pointer-events:auto}
+.ctrl{width:64px;height:64px;border-radius:50%;background:#092333cc;color:white;border:2px solid #65ddff;font-size:23px;padding:0;touch-action:none}
+.ctrl.go{width:76px;height:76px;background:#087c66dd;border-color:#7bffce}
+#hint{position:fixed;bottom:104px;left:0;right:0;text-align:center;color:white;text-shadow:0 2px 5px #000;z-index:3;pointer-events:none;font-size:13px}
+#toast{position:fixed;top:65px;left:50%;transform:translateX(-50%);z-index:6;background:#061723eF;border:1px solid #55ddff;padding:10px 14px;border-radius:12px;display:none}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="menu" class="panel"><div class="card">
+<h1>ELITE CITY<br>MOTO</h1><p class="sub">MUNDO ABIERTO · MOTOS · LIBERTAD</p>
+<button id="play">PLAY</button><button id="shop" class="secondary">SHOP · MOTOS</button>
+<p style="font-size:12px;color:#9bb7c7">Prototipo inicial para navegador Android</p>
+</div></div>
+<div id="shopPanel" class="panel" style="display:none"><div class="card">
+<h1 style="font-size:32px">MOTO SHOP</h1><p id="bikeName" class="sub">Street 250 · GRATIS</p>
+<button id="buy">SELECCIONAR MOTO</button><button id="back" class="secondary">VOLVER</button>
+</div></div>
+<div id="hud"><div class="pill">🏍️ ELITE CITY MOTO</div><div class="pill" id="speed">0 km/h</div></div>
+<div id="hint">Usa ◀ ▶ para girar · ▲ para acelerar · ▼ para frenar</div>
+<div id="controls"><div class="pad"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div><div class="pad"><button class="ctrl" id="brake">▼</button><button class="ctrl go" id="gas">▲</button></div></div>
+<div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+<script>
+(()=> {
+const root=document.getElementById('game');
+if(!window.THREE){root.innerHTML='<div style="padding:30px;color:white">No se pudo cargar el motor 3D. Comprueba tu conexión a Internet y vuelve a abrir el archivo.</div>';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ec9e8);scene.fog=new THREE.Fog(0x8ec9e8,65,230);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9f3ff,0x536044,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-35,65,25);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const asphalt=mat(0x303943),line=mat(0xf4f0d7),grass=mat(0x4b8050),sidewalk=mat(0x9da7a8),glass=mat(0x75b9ce,.25,.35);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.13;ground.receiveShadow=true;scene.add(ground);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(18,420),asphalt);road.rotation.x=-Math.PI/2;road.position.y=0;road.receiveShadow=true;scene.add(road);
+for(let x of [-10,10]){let curb=new THREE.Mesh(new THREE.BoxGeometry(2,.22,420),sidewalk);curb.position.set(x,-.02,0);scene.add(curb);}
+for(let z=-200;z<220;z+=12){let dash=new THREE.Mesh(new THREE.BoxGeometry(.18,.025,5),line);dash.position.set(0,.025,z);scene.add(dash);}
+function building(x,z,w,d,h,color){let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);let roof=new THREE.Mesh(new THREE.BoxGeometry(w+.2,.35,d+.2),mat(0x344653));roof.position.set(x,h+.16,z);scene.add(roof);for(let yy=2;yy<h-1;yy+=3)for(let xx=-w/2+1;xx<w/2-0.5;xx+=2){let win=new THREE.Mesh(new THREE.BoxGeometry(.9,1.15,.08),glass);win.position.set(x+xx,yy,z-d/2-.05);scene.add(win);}}
+for(let z=-170;z<190;z+=25){building(-19-(Math.random()*8),z,8+Math.random()*5,12,12+Math.random()*28,[0x8798a5,0xbaa58d,0x647e8e,0x9cabb1][Math.floor(Math.random()*4)]);building(19+Math.random()*8,z+10,8+Math.random()*5,12,15+Math.random()*24,[0x8798a5,0xbaa58d,0x647e8e,0x9cabb1][Math.floor(Math.random()*4)]);}
+function tree(x,z){let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2,8),mat(0x60452e));trunk.position.set(x,1,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.35,10,8),mat(0x286b43));crown.position.set(x,2.8,z);scene.add(crown);}
+for(let z=-180;z<190;z+=18){tree(-12,z);tree(12,z+8);}
+const bike=new THREE.Group();scene.add(bike);
+const black=mat(0x111820,.35,.4),red=mat(0x08b9e8,.28,.5),rubber=mat(0x080b0e),metal=mat(0xb8c5cc,.25,.8);
+function cylinder(parent,r1,r2,len,material,x,y,z,rx=0,rz=0){let o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,16),material);o.position.set(x,y,z);o.rotation.set(rx,0,rz);o.castShadow=true;parent.add(o);return o;}
+function wheel(z){let w=new THREE.Mesh(new THREE.TorusGeometry(.48,.13,10,24),rubber);w.position.set(0,.55,z);w.rotation.y=Math.PI/2;w.castShadow=true;bike.add(w);let hub=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.18,16),metal);hub.rotation.z=Math.PI/2;hub.position.copy(w.position);bike.add(hub);}
+wheel(-1.05);wheel(1.05);
+let frame=new THREE.Mesh(new THREE.BoxGeometry(.32,.28,1.45),metal);frame.position.set(0,1.05,0);bike.add(frame);
+let tank=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),red);tank.scale.set(.48,.36,.62);tank.position.set(0,1.45,-.12);bike.add(tank);
+let seat=new THREE.Mesh(new THREE.BoxGeometry(.65,.16,.85),black);seat.position.set(0,1.63,.65);bike.add(seat);
+let engine=new THREE.Mesh(new THREE.BoxGeometry(.55,.55,.55),metal);engine.position.set(0,.95,.15);bike.add(engine);
+cylinder(bike,.045,.045,.95,metal,0,1.35,-.95,Math.PI/2);
+let handle=new THREE.Mesh(new THREE.BoxGeometry(1,.08,.08),black);handle.position.set(0,1.85,-1);bike.add(handle);
+let fork1=cylinder(bike,.055,.055,1,metal,-.22,1.08,-.92,.2);let fork2=cylinder(bike,.055,.055,1,metal,.22,1.08,-.92,.2);
+const rider=new THREE.Group();bike.add(rider);
+let body=new THREE.Mesh(new THREE.CapsuleGeometry(.25,.65,4,8),mat(0x172c49));body.position.set(0,2.05,.35);body.rotation.x=-.25;rider.add(body);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(0xdeb18b));head.position.set(0,2.62,.15);rider.add(head);
+let helmet=new THREE.Mesh(new THREE.SphereGeometry(.245,12,10),mat(0x101820,.25,.4));helmet.position.set(0,2.68,.15);helmet.scale.y=.8;rider.add(helmet);
+for(let s of [-1,1]){let arm=cylinder(rider,.095,.12,.75,mat(0x172c49),s*.28,2.15,-.32,.65,s*.25);let leg=cylinder(rider,.12,.15,.7,black,s*.2,1.55,.65,-.4,s*.18);}
+bike.position.set(0,0,10);
+let speed=0,heading=0,steer=0,playing=false,selected=0;
+const bikes=[{name:'Street 250',price:'GRATIS',color:0x08b9e8},{name:'Night Racer',price:'500 COINS',color:0xff3c58},{name:'Desert X',price:'900 COINS',color:0xe3a52f}];
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',1800);}
+function showMenu(){playing=false;document.getElementById('menu').style.display='flex';document.getElementById('shopPanel').style.display='none';document.getElementById('hud').style.display='none';document.getElementById('controls').style.display='none';}
+document.getElementById('play').onclick=()=>{playing=true;document.getElementById('menu').style.display='none';document.getElementById('hud').style.display='flex';document.getElementById('controls').style.display='flex';toast('¡Bienvenido a ELITE CITY!');};
+document.getElementById('shop').onclick=()=>{document.getElementById('menu').style.display='none';document.getElementById('shopPanel').style.display='flex';updateShop();};
+document.getElementById('back').onclick=showMenu;
+function updateShop(){document.getElementById('bikeName').textContent=bikes[selected].name+' · '+bikes[selected].price;document.getElementById('buy').textContent=selected===0?'MOTO SELECCIONADA':'SELECCIONAR (DEMO)';}
+document.getElementById('buy').onclick=()=>{bike.children.forEach(o=>{if(o.material&&o.material.color&&o.material===red)o.material.color.setHex(bikes[selected].color)});toast(selected===0?'Moto lista':'Compra simulada para la demo');};
+let input={gas:false,brake:false,left:false,right:false};
+function bind(id,k){let e=document.getElementById(id);let on=ev=>{ev.preventDefault();input[k]=true};let off=ev=>{ev.preventDefault();input[k]=false};e.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(n=>e.addEventListener(n,off));}
+bind('gas','gas');bind('brake','brake');bind('left','left');bind('right','right');
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);if(playing){if(input.gas)speed=Math.min(27,speed+12*dt);else speed=Math.max(0,speed-3*dt);if(input.brake)speed=Math.max(0,speed-19*dt);steer=(input.left?1:0)-(input.right?1:0);heading+=steer*dt*(.7+speed*.035);bike.rotation.y=heading;bike.position.x-=Math.sin(heading)*speed*dt*.55;bike.position.z-=Math.cos(heading)*speed*dt;bike.position.x=THREE.MathUtils.clamp(bike.position.x,-7,7);bike.position.z=THREE.MathUtils.clamp(bike.position.z,-195,195);document.getElementById('speed').textContent=Math.round(speed*3.6)+' km/h';}
+let target=new THREE.Vector3(bike.position.x+Math.sin(heading)*5,4.3,bike.position.z+Math.cos(heading)*7);camera.position.lerp(target,.09);camera.lookAt(bike.position.x,1.4,bike.position.z-1);renderer.render(scene,camera);}
+const clock=new THREE.Clock();camera.position.set(0,5,18);animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
